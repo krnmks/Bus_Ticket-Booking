@@ -1,0 +1,39 @@
+pipeline {
+    agent any
+
+    environment {
+        APP_NAME = "busbook-app"
+    }
+
+    stages {
+        stage('Checkout Code') {
+            steps {
+                git branch: 'main', url: 'https://github.com/krnmks/Bus_Ticket-Booking.git'
+            }
+        }
+
+        stage('Verify Environment File') {
+            steps {
+                sh '''
+                if [ ! -f .env ]; then
+                    echo "PORT=8000" > .env
+                    echo "NODE_ENV=production" >> .env
+                fi
+                '''
+            }
+        }
+
+        stage('Build & Deploy with Docker Compose') {
+            steps {
+                sh 'docker-compose down || true'
+                sh 'docker-compose up -d --build'
+            }
+        }
+
+        stage('Verify Deployment') {
+            steps {
+                sh 'docker ps | grep busbook-container'
+            }
+        }
+    }
+}
