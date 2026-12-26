@@ -1,0 +1,48 @@
+# ---------- builder: install deps and build frontend ----------
+FROM node:18-alpine AS builder
+
+# set workdir
+WORKDIR /app
+
+# install build tools
+RUN apk add --no-cache bash git python3 make g++ libc6-compat
+
+# copying frontend and backend package files for caching
+COPY frontend/package.json frontend/package-lock.json ./frontend/
+COPY backend/package.json backend/package-lock.json ./backend/
+
+# install frontend deps and build
+WORKDIR /app/frontend
+RUN npm ci --production=false
+
+# build frontend
+COPY frontend/ ./
+RUN npm run build
+
+# ---------- production image ----------
+FROM node:18-alpine AS runtime
+
+# Create app directory
+WORKDIR /app
+
+# install only backend dependencies (production)
+COPY backend/package.json backend/package-lock.json ./backend/
+WORKDIR /app/backend
+RUN npm ci --production
+
+# copy backend source
+COPY backend/ ./backend/
+
+# copying built frontend into backend public dir (so server can serve it)
+COPY --from=builder /app/frontend/dist ./backend/public
+
+# set environment defaults
+ENV NODE_ENV=production
+ENV PORT=8000
+
+# Expose port (Render will use the PORT env it sets)
+EXPOSE 8000
+
+# Start command
+WORKDIR /app/backend
+CMD ["node", "-r", "dotenv/config", "src/index.js"]
